@@ -75,6 +75,13 @@
     create: function (m) {
       return retry(function () { return call('POST', Object.assign({ action: 'create', moneda: C.CURRENCY }, m)); });
     },
+    // update y remove (void) son idempotentes, así que se pueden reintentar; no pasan por la cola offline.
+    update: function (m) {
+      return retry(function () { return call('POST', Object.assign({ action: 'update' }, m)); });
+    },
+    remove: function (id) {
+      return retry(function () { return call('POST', { action: 'void', id: id }); });
+    },
     isNetwork: function (e) { return e && e.code === 'network'; },
     queue: queue,
     enqueue: function (m) { var q = queue(); q.push(m); saveQueue(q); },

@@ -42,6 +42,12 @@
       var sign = r.tipo === 'ingreso' ? '+' : r.tipo === 'egreso' ? '−' : '';
       li.appendChild(left);
       li.appendChild(el('div', 'a ' + r.tipo, sign + F.money(r.monto)));
+      if (!r._pending) {
+        var eb = el('button', 'edit', '✎'); eb.type = 'button'; eb.title = 'Editar';
+        eb.setAttribute('aria-label', 'Editar ' + r.titulo);
+        eb.onclick = function () { openEdit(r.id); };
+        li.appendChild(eb);
+      }
       ul.appendChild(li);
     });
     $('empty').hidden = rows.length > 0;
@@ -78,24 +84,42 @@
   }
 
   /* ---------- Formulario ---------- */
-  function curTipo() { return document.querySelector('input[name=tipo]:checked').value; }
-  function toggleCat() { $('catWrap').hidden = curTipo() !== 'egreso'; }
+  // Ids de los campos del formulario principal y del diálogo de edición
+  var MAIN = { tipo: 'tipo', titulo: 'titulo', monto: 'monto', fecha: 'fecha', metodo: 'metodo', cat: 'categoria' };
+  var EDIT = { tipo: 'etipo', titulo: 'eTitulo', monto: 'eMonto', fecha: 'eFecha', metodo: 'eMetodo', cat: 'eCategoria' };
+
+  function curTipo(f) { return document.querySelector('input[name=' + f.tipo + ']:checked').value; }
+  function toggleCat() { $('catWrap').hidden = curTipo(MAIN) !== 'egreso'; }
+  function toggleEditCat() { $('eCatWrap').hidden = curTipo(EDIT) !== 'egreso'; }
   function bad(msg, focusId) { toast(msg, true); $(focusId).focus(); return null; }
 
-  function readForm() {
-    var tipo = curTipo(), titulo = $('titulo').value.trim(), monto = F.parseAmount($('monto').value), fecha = $('fecha').value;
-    if (!titulo) return bad('Escribe un título o motivo.', 'titulo');
-    if (!isFinite(monto) || monto <= 0) return bad('Monto inválido.', 'monto');
-    if (!fecha) return bad('Elige una fecha.', 'fecha');
+  // Lee y valida un formulario; ante un error llama fail(msg, idDelCampo), que debe devolver null.
+  function readFields(f, fail) {
+    var tipo = curTipo(f), titulo = $(f.titulo).value.trim(), monto = F.parseAmount($(f.monto).value), fecha = $(f.fecha).value;
+    if (!titulo) return fail('Escribe un título o motivo.', f.titulo);
+    if (!isFinite(monto) || monto <= 0) return fail('Monto inválido.', f.monto);
+    if (!fecha) return fail('Elige una fecha.', f.fecha);
     var year = Number(fecha.slice(0, 4)), thisYear = Number(F.today().slice(0, 4));
-    if (year < 2000 || year > thisYear + 1) return bad('La fecha parece incorrecta.', 'fecha');
-    var cat = $('categoria').value;
-    if (tipo === 'egreso' && !cat) return bad('Elige una categoría.', 'categoria');
+    if (year < 2000 || year > thisYear + 1) return fail('La fecha parece incorrecta.', f.fecha);
+    var cat = $(f.cat).value;
+    if (tipo === 'egreso' && !cat) return fail('Elige una categoría.', f.cat);
     return {
-      id: F.uuid(), fecha: fecha, tipo: tipo, titulo: titulo.slice(0, 100),
-      monto: Math.round(monto * 100) / 100, metodo_pago: $('metodo').value,
+      fecha: fecha, tipo: tipo, titulo: titulo.slice(0, 100),
+      monto: Math.round(monto * 100) / 100, metodo_pago: $(f.metodo).value,
       categoria: tipo === 'egreso' ? cat : ''
     };
+  }
+
+  function readForm() {
+    var m = readFields(MAIN, bad);
+    return m && Object.assign({ id: F.uuid() }, m);
+  }
+
+  function fillCategories(select, extra) {
+    select.textContent = '';
+    var list = C.EXPENSE_CATEGORIES.slice();
+    if (extra && list.indexOf(extra) < 0) list.push(extra); // categoría que ya no está en config.js: no la perdemos al editar
+    list.forEach(function (c) { var o = el('option', '', c); o.value = c; select.appendChild(o); });
   }
 
   async function onSubmit(e) {
@@ -123,6 +147,83 @@
   }
 
   function clearForm() { $('titulo').value = ''; $('monto').value = ''; $('titulo').focus(); }
+
+  /* ---------- Editar / eliminar ---------- */
+  var edit = { id: null, busy: false, confirming: false };
+
+  function setEditMsg(t) { $('eMsg').textContent = t || ''; }
+  function resetDelete() {
+    edit.confirming = false;
+    var b = $('eDelete'); b.textContent = 'Eliminar'; b.classList.remove('confirm');
+  }
+  function setEditBusy(on) {
+    edit.busy = on;
+    ['eSave', 'eDelete', 'eCancel'].forEach(function (id) { $(id).disabled = on; });
+  }
+  function closeEdit() { if ($('dlgEdit').open) $('dlgEdit').close(); edit.id = null; }
+
+  function openEdit(id) {
+    var r = state.rows.filter(function (x) { return x.id === id; })[0];
+    if (!r || r._pending) return;
+    edit.id = id; resetDelete(); setEditBusy(false); setEditMsg('');
+    var found = false;
+    document.querySelectorAll('input[name=etipo]').forEach(function (x) { x.checked = x.value === r.tipo; found = found || x.checked; });
+    if (!found) document.querySelector('input[name=etipo][value=egreso]').checked = true;
+    fillCategories($('eCategoria'), r.categoria);
+    if (r.categoria) $('eCategoria').value = r.categoria;
+    $('eTitulo').value = r.titulo;
+    $('eMonto').value = String(Math.round(r.monto * 100) / 100); // máx. 2 decimales: sin ambigüedad con separadores de miles
+    $('eFecha').value = r.fecha;
+    $('eMetodo').value = r.metodo_pago;
+    toggleEditCat();
+    $('dlgEdit').showModal();
+    $('eTitulo').focus();
+  }
+
+  function editFailed(err) {
+    if (err.code === 404) { // ya no existe (p. ej. se eliminó desde otro dispositivo)
+      closeEdit(); toast('Este movimiento ya no existe; se actualizó la lista.', true); load(); return;
+    }
+    setEditMsg(A.isNetwork(err) ? 'Sin conexión: no se pudo completar. Intenta de nuevo.' : err.message);
+  }
+
+  async function onEditSubmit(e) {
+    e.preventDefault();
+    if (edit.busy || !edit.id) return;
+    setEditMsg('');
+    var m = readFields(EDIT, function (msg, focusId) { setEditMsg(msg); $(focusId).focus(); return null; });
+    if (!m) return;
+    m.id = edit.id;
+    setEditBusy(true);
+    try {
+      await A.update(m);
+      var inView = m.fecha.slice(0, 7) === state.month;
+      var cur = state.rows.filter(function (x) { return x.id === m.id; })[0];
+      if (inView && cur) Object.assign(cur, m);
+      else state.rows = state.rows.filter(function (x) { return x.id !== m.id; });
+      closeEdit(); render();
+      toast(inView ? 'Cambios guardados' : 'Movido a ' + F.monthName(m.fecha.slice(0, 7)));
+      if (inView && !cur) load();
+    } catch (err) { editFailed(err); }
+    finally { setEditBusy(false); }
+  }
+
+  async function onEditDelete() {
+    if (edit.busy || !edit.id) return;
+    if (!edit.confirming) { // primer clic: pedir confirmación
+      edit.confirming = true;
+      var b = $('eDelete'); b.textContent = '¿Seguro? Confirmar'; b.classList.add('confirm');
+      return;
+    }
+    var id = edit.id;
+    setEditBusy(true);
+    try {
+      await A.remove(id);
+      state.rows = state.rows.filter(function (x) { return x.id !== id; });
+      closeEdit(); render(); toast('Movimiento eliminado');
+    } catch (err) { editFailed(err); resetDelete(); }
+    finally { setEditBusy(false); }
+  }
 
   /* ---------- Configuración ---------- */
   function openSettings() {
@@ -161,11 +262,17 @@
   /* ---------- Inicio ---------- */
   function init() {
     document.title = C.APP_TITLE; $('appTitle').textContent = C.APP_TITLE;
-    C.EXPENSE_CATEGORIES.forEach(function (c) { var o = el('option', '', c); o.value = c; $('categoria').appendChild(o); });
+    fillCategories($('categoria'));
     $('fecha').value = F.today();
     toggleCat();
     document.querySelectorAll('input[name=tipo]').forEach(function (r) { r.addEventListener('change', toggleCat); });
     $('form').addEventListener('submit', onSubmit);
+    document.querySelectorAll('input[name=etipo]').forEach(function (r) { r.addEventListener('change', toggleEditCat); });
+    $('editForm').addEventListener('submit', onEditSubmit);
+    $('eDelete').onclick = onEditDelete;
+    $('eCancel').onclick = closeEdit;
+    $('dlgEdit').addEventListener('cancel', function (e) { if (edit.busy) e.preventDefault(); });
+    $('dlgEdit').addEventListener('close', resetDelete);
     $('prev').onclick = function () { state.month = F.addMonths(state.month, -1); load(); render(); };
     $('next').onclick = function () { state.month = F.addMonths(state.month, 1); load(); render(); };
     $('btnSettings').onclick = openSettings;
