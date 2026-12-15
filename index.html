@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Mis finanzas</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232a6f97'/%3E%3Ctext x='16' y='23' font-size='20' text-anchor='middle' fill='white' font-family='sans-serif'%3E$%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="top">
+    <h1 id="appTitle">Mis finanzas</h1>
+    <div class="actions">
+      <button id="btnPending" class="badge" type="button" hidden></button>
+      <button id="btnPdf" class="btn" type="button">Generar PDF</button>
+      <button id="btnSettings" class="icon" type="button" aria-label="Configuración" title="Configuración">⚙</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="banner" class="banner" hidden>
+      Aún no has conectado tu hoja. Abre <strong>⚙ Configuración</strong> y pega la URL y el token.
+    </div>
+
+    <section class="card">
+      <h2>Nuevo movimiento</h2>
+      <form id="form" novalidate>
+        <fieldset class="seg">
+          <legend class="sr">Tipo de movimiento</legend>
+          <label><input type="radio" name="tipo" value="ingreso"><span>Ingreso</span></label>
+          <label><input type="radio" name="tipo" value="egreso" checked><span>Egreso</span></label>
+          <label><input type="radio" name="tipo" value="ahorro"><span>Ahorro</span></label>
+        </fieldset>
+
+        <label class="field">Título o motivo
+          <input id="titulo" type="text" maxlength="100" autocomplete="off" placeholder="Ej. Mercado semanal" required>
+        </label>
+
+        <div class="row">
+          <label class="field">Monto
+            <input id="monto" type="text" inputmode="decimal" autocomplete="off" placeholder="0" required>
+          </label>
+          <label class="field">Fecha
+            <input id="fecha" type="date" required>
+          </label>
+        </div>
+
+        <div class="row">
+          <label class="field">Método de pago
+            <select id="metodo">
+              <option value="debito">Débito</option>
+              <option value="credito">Crédito</option>
+              <option value="efectivo">Efectivo</option>
+            </select>
+          </label>
+          <label class="field" id="catWrap">Categoría
+            <select id="categoria"></select>
+          </label>
+        </div>
+
+        <button id="btnSave" class="btn primary" type="submit">Guardar</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="monthbar">
+        <button id="prev" class="icon" type="button" aria-label="Mes anterior">◀</button>
+        <h2 id="monthLabel"></h2>
+        <button id="next" class="icon" type="button" aria-label="Mes siguiente">▶</button>
+      </div>
+      <div class="summary" id="summary" aria-live="polite">
+        <div class="tile"><span>Ingresos</span><strong id="sIng">—</strong></div>
+        <div class="tile"><span>Egresos</span><strong id="sEgr">—</strong></div>
+        <div class="tile"><span>Ahorros</span><strong id="sAho">—</strong></div>
+        <div class="tile"><span>Balance</span><strong id="sBal">—</strong></div>
+      </div>
+      <ul id="list" class="list"></ul>
+      <p id="empty" class="muted" hidden>Sin movimientos este mes.</p>
+    </section>
+  </main>
+
+  <dialog id="dlg">
+    <form method="dialog" id="dlgForm">
+      <h2>Configuración</h2>
+      <label class="field">URL de la Web App (Apps Script)
+        <input id="cfgUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+      </label>
+      <label class="field">Token
+        <input id="cfgToken" type="password" autocomplete="off">
+      </label>
+      <p class="muted">Se guardan solo en este navegador. Nunca los subas a GitHub.</p>
+      <p id="cfgMsg" class="muted" role="status"></p>
+      <div class="dlgbtns">
+        <button type="button" class="btn" id="cfgTest">Probar conexión</button>
+        <button type="button" class="btn" id="cfgCancel">Cerrar</button>
+        <button type="button" class="btn primary" id="cfgSave">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script src="config.js"></script>
+  <script src="js/vendor/chart.umd.min.js"></script>
+  <script src="js/vendor/jspdf.umd.min.js"></script>
+  <script src="js/format.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/summary.js"></script>
+  <script src="js/pdf.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
