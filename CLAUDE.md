@@ -25,6 +25,7 @@ js/pdf.js       Chart.js en canvas fuera de pantalla → jsPDF (2 páginas A4)
 js/app.js       formulario, render, navegación de meses, configuración ⚙, PDF
 js/vendor/      chart.umd.min.js, jspdf.umd.min.js
 apps-script/    Code.gs, appsscript.json (timeZone America/Bogota)
+dev/            mock-gas.js (Apps Script simulado), mock-server.js (app + /exec local), seed.js, test-backend.js
 README.md       guía de configuración (dueño y terceros)
 ```
 Convenciones: scripts clásicos (sin módulos ES, funcionan abriendo el HTML), cada archivo es un IIFE que cuelga de `window.FP`; DOM con `textContent` (nunca `innerHTML` con datos del usuario); sin build ni dependencias de npm.
@@ -52,7 +53,8 @@ Convenciones: scripts clásicos (sin módulos ES, funcionan abriendo el HTML), c
 | GET | `list` | token, month=`yyyy-MM` | `{rows:[...]}` |
 | GET | `range` | token, from, to (meses) | `{months:[{mes, ingresos, egresos, ahorros}]}` (máx. 36) |
 | POST | `create` | token + campos del movimiento | `{id, duplicated}` |
-| POST | `void` | token, id | `{id, voided}` (existe en el servidor, sin UI aún) |
+| POST | `update` | token, id + campos del movimiento (sin moneda) | `{id, updated}` (solo reescribe fecha..categoria; 404 si no existe o está anulado) |
+| POST | `void` | token, id | `{id, voided}` (borrado lógico, idempotente) |
 
 Códigos: 400 validación, 401 token, 404 no encontrado, 503 lock ocupado, 500 otros. `setup()` crea la hoja, formatos y genera el token (`API_TOKEN` en Script Properties; se muestra en el registro).
 
@@ -81,19 +83,23 @@ Para otra persona: fork o plantilla, con su propia hoja, script y token.
 
 ## Probar en local
 
-- Frontend: `python3 -m http.server 8080` en la raíz del repo.
-- Backend sin Google: se probó cargando `Code.gs` en Node (`vm`) con mocks de `SpreadsheetApp`, `PropertiesService`, `LockService`, `Utilities`, `Session`, `ContentService`, expuesto por HTTP con `Access-Control-Allow-Origin: *`; luego Playwright (Chrome) contra ese mock: formulario, resumen, cola offline y descarga del PDF. Ese mock no está en el repo; conviene añadirlo como `dev/mock-server.js`.
+- Rápido: `node dev/test-backend.js` (regresión del backend contra el tag v1.0 y pruebas de update/void) y `node dev/mock-server.js` (frontend + API simulada en :8787; en ⚙ usar `http://localhost:8787/exec` y token `TOKEN_DE_PRUEBA`).
+- Frontend solo: `python3 -m http.server 8080` en la raíz del repo.
+- El mock (`dev/mock-gas.js`) carga `Code.gs` en Node (`vm`) con mocks de `SpreadsheetApp`, `PropertiesService`, `LockService`, `Utilities`, `Session` y `ContentService`; imita que las celdas con formato `@` guardan texto.
+- Antes de cambiar el backend: ejecutar `node dev/test-backend.js`; compara el comportamiento contra el tag `v1.0` para no romper datos existentes.
 
 ## Estado
 
-- Funcionalidad completa y probada contra el mock; **no verificada end-to-end** contra una hoja real de Google.
-- El usuario subió el repo a GitHub; al intentar abrir la página de Pages "no salía nada". Causa sin confirmar (Pages sin activar o aún construyendo, repo privado, o falta de `js/vendor/`). Revisar primero Settings → Pages, la pestaña Actions y la consola del navegador.
+- **v1.0** (tag `v1.0`): crear/listar movimientos, resumen, PDF, cola offline. Verificada por el usuario contra su hoja real y GitHub Pages funcionando.
+- **v1.1** (tag `v1.1`): editar (✎ → diálogo) y eliminar (borrado lógico) movimientos; acción `update` en el backend; mock y pruebas en `dev/`. Probada contra el mock; pendiente de verificar en la hoja real tras desplegar el script.
+- Versiones: ver `CHANGELOG.md`. Cada versión lleva un tag git; `VERSION` en `Code.gs` debe coincidir (se ve en `ping`).
 
 ## Pendientes / ideas
 
 - Verificar el flujo real: `setup()`, despliegue, `ping`, crear movimiento, PDF.
-- UI para anular/editar movimientos (el endpoint `void` ya existe).
-- Tests automatizados y mock de desarrollo en el repo.
+- Edición/borrado sin conexión (hoy `update`/`void` no pasan por la cola offline).
+- Poder editar/descartar movimientos aún pendientes de envío.
+- Opcional: columna `editado_en` (implica migrar la hoja existente).
 - Aviso suave de posible duplicado (misma fecha, monto y título).
 - Opcional: limitar frecuencia de peticiones con `CacheService`; cachear el resumen si la hoja supera ~10k filas.
 - Limitación aceptada: el token queda visible en las DevTools del propio dispositivo y viaja en la URL de las lecturas (GET). Para algo más robusto habría que migrar a OAuth/Google Identity.
