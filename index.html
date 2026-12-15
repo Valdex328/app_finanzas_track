@@ -99,6 +99,51 @@
     </form>
   </dialog>
 
+  <dialog id="dlgEdit">
+    <form id="editForm" novalidate>
+      <h2>Editar movimiento</h2>
+      <fieldset class="seg">
+        <legend class="sr">Tipo de movimiento</legend>
+        <label><input type="radio" name="etipo" value="ingreso"><span>Ingreso</span></label>
+        <label><input type="radio" name="etipo" value="egreso"><span>Egreso</span></label>
+        <label><input type="radio" name="etipo" value="ahorro"><span>Ahorro</span></label>
+      </fieldset>
+
+      <label class="field">Título o motivo
+        <input id="eTitulo" type="text" maxlength="100" autocomplete="off" required>
+      </label>
+
+      <div class="row">
+        <label class="field">Monto
+          <input id="eMonto" type="text" inputmode="decimal" autocomplete="off" required>
+        </label>
+        <label class="field">Fecha
+          <input id="eFecha" type="date" required>
+        </label>
+      </div>
+
+      <div class="row">
+        <label class="field">Método de pago
+          <select id="eMetodo">
+            <option value="debito">Débito</option>
+            <option value="credito">Crédito</option>
+            <option value="efectivo">Efectivo</option>
+          </select>
+        </label>
+        <label class="field" id="eCatWrap">Categoría
+          <select id="eCategoria"></select>
+        </label>
+      </div>
+
+      <p id="eMsg" class="muted err" role="alert"></p>
+      <div class="dlgbtns">
+        <button type="button" class="btn danger" id="eDelete">Eliminar</button>
+        <button type="button" class="btn" id="eCancel">Cancelar</button>
+        <button type="submit" class="btn primary" id="eSave">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
   <div id="toast" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>

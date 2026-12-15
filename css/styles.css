@@ -48,6 +48,9 @@ input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px s
 .list .m { font-size: .8rem; color: var(--muted); }
 .list .a { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
 .a.ingreso { color: var(--pos); } .a.egreso { color: var(--neg); } .a.ahorro { color: var(--sav); }
+.list li > div:first-child { flex: 1; min-width: 0; }
+.list .edit { flex: none; align-self: center; font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--muted); border-radius: 8px; width: 2.2rem; height: 2.2rem; cursor: pointer; }
+.list .edit:hover { color: var(--ink); border-color: var(--muted); }
 .pend { opacity: .6; }
 .muted { color: var(--muted); font-size: .85rem; }
 dialog { border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); color: var(--ink); width: min(92vw, 460px); padding: 1.1rem; }
@@ -55,6 +58,9 @@ dialog::backdrop { background: rgba(0, 0, 0, .45); }
 dialog h2 { margin-top: 0; }
 .dlgbtns { display: flex; gap: .5rem; justify-content: flex-end; flex-wrap: wrap; }
 .dlgbtns .primary { width: auto; }
+.btn.danger { color: var(--neg); border-color: var(--neg); margin-right: auto; }
+.btn.danger.confirm { background: var(--neg); color: #fff; font-weight: 600; }
+.err { color: var(--neg); min-height: 1.2em; margin: 0 0 .6rem; }
 #toast { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); background: #222; color: #fff; padding: .65rem 1rem; border-radius: 8px; max-width: 90vw; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 10; }
 #toast.show { opacity: 1; }
 #toast.error { background: #a93226; }
