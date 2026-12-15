@@ -5,6 +5,7 @@ Página web estática (HTML/JS, sin build) que guarda los movimientos en **tu pr
 - Registra ingresos, egresos y ahorros con título, monto, fecha, método de pago (débito, crédito, efectivo) y categoría (egresos).
 - Resumen del mes (ingresos, egresos, ahorros, balance) y lista de movimientos, con navegación entre meses.
 - PDF con gráfico de egresos por categoría y comparación mensual ingresos vs. egresos (con la diferencia).
+- Editar (botón ✎) y eliminar movimientos desde un diálogo; eliminar es un borrado lógico (la fila queda en la hoja como anulada).
 - Si no hay internet, el movimiento queda en cola y se envía solo al volver la conexión.
 
 ```
@@ -103,7 +104,7 @@ Si cambias categorías, los movimientos antiguos conservan su categoría origina
 ## Estructura
 
 ```
-index.html · config.js · css/styles.css
+index.html · config.js · css/styles.css · CHANGELOG.md
 js/{format,api,summary,pdf,app}.js · js/vendor/ (Chart.js, jsPDF)
 apps-script/{Code.gs, appsscript.json}
 dev/  (mock de Apps Script y pruebas; no se despliega)
@@ -111,12 +112,12 @@ dev/  (mock de Apps Script y pruebas; no se despliega)
 
 Datos en la hoja `Movimientos`: `id | fecha | tipo | titulo | monto | metodo_pago | categoria | moneda | creado_en | anulado`. Desde la app puedes **editar** (botón ✎ de cada movimiento) y **eliminar** movimientos. Eliminar es un borrado lógico: la fila queda en la hoja con `anulado = TRUE` y puedes recuperarla poniéndolo en `FALSE`. También puedes editar la hoja a mano.
 
-## Actualizar de v1.0 a v1.1 (editar y eliminar)
+## Actualizar de v1.0 a v1.1.1 (editar y eliminar)
 
 No cambia el esquema de la hoja ni hace falta volver a ejecutar `setup()`; tus movimientos no se tocan.
 
 1. **Respaldo:** en Google Sheets, *Archivo → Hacer una copia*.
-2. Pega el nuevo `apps-script/Code.gs` en el editor de Apps Script y publica una **Nueva versión** (*Implementar → Administrar implementaciones → ✏ Editar → Nueva versión*). La URL no cambia. Comprueba `URL?action=ping&token=TOKEN`: debe decir `"version":"1.1.0"`.
+2. Pega el nuevo `apps-script/Code.gs` en el editor de Apps Script y publica una **Nueva versión** (*Implementar → Administrar implementaciones → ✏ Editar → Nueva versión*). La URL no cambia. Comprueba `URL?action=ping&token=TOKEN`: debe decir `"version":"1.1.1"`.
 3. Después publica el frontend (push a `main`). Si lo haces al revés, editar mostrará "Acción desconocida" hasta que actualices el script.
 
 Para volver atrás: `git checkout v1.0` y, en Apps Script, selecciona la versión anterior en *Administrar implementaciones*.

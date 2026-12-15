@@ -4,7 +4,7 @@
  * Ejecutar setup() una vez, leer el TOKEN en el registro y desplegar como Web App.
  */
 
-var VERSION = '1.1.0';
+var VERSION = '1.1.1';
 var SHEET_NAME = 'Movimientos';
 var HEADERS = ['id', 'fecha', 'tipo', 'titulo', 'monto', 'metodo_pago', 'categoria', 'moneda', 'creado_en', 'anulado'];
 var FORMATS = ['@', '@', '@', '@', '#,##0.##', '@', '@', '@', '@', 'General'];
@@ -217,7 +217,7 @@ function update_(p) {
 }
 
 function void_(p) {
-  var id = String(p.id || '');
+  var id = checkId_(p);
   return withLock_(function () {
     var sh = sheet_();
     var last = sh.getLastRow();

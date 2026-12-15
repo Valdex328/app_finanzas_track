@@ -22,7 +22,7 @@ js/format.js    Intl (moneda/fechas), parseAmount (acepta "1.250.000"), uuid
 js/api.js       fetch a Apps Script, timeout 15 s, reintentos solo en error de red, cola offline (localStorage 'fp.queue')
 js/summary.js   totales, balance, egresos por categoría/método (funciones puras)
 js/pdf.js       Chart.js en canvas fuera de pantalla → jsPDF (2 páginas A4)
-js/app.js       formulario, render, navegación de meses, configuración ⚙, PDF
+js/app.js       formulario, render, navegación de meses, editar/eliminar (diálogo ✎), configuración ⚙, PDF
 js/vendor/      chart.umd.min.js, jspdf.umd.min.js
 apps-script/    Code.gs, appsscript.json (timeZone America/Bogota)
 dev/            mock-gas.js (Apps Script simulado), mock-server.js (app + /exec local), seed.js, test-backend.js
@@ -40,7 +40,7 @@ Convenciones: scripts clásicos (sin módulos ES, funcionan abriendo el HTML), c
 | fecha | texto `yyyy-MM-dd` (columna con formato texto, evita desfase de zona horaria) |
 | tipo | `ingreso` \| `egreso` \| `ahorro` |
 | titulo | 1–100 caracteres |
-| monto | número > 0 |
+| monto | número > 0 y ≤ 1e12 (la app trabaja con hasta 2 decimales) |
 | metodo_pago | `debito` \| `credito` \| `efectivo` |
 | categoria | obligatoria solo en egresos (≤60); vacía en los demás |
 | anulado | `TRUE` = borrado lógico (se ignora al leer) |
@@ -54,7 +54,7 @@ Convenciones: scripts clásicos (sin módulos ES, funcionan abriendo el HTML), c
 | GET | `range` | token, from, to (meses) | `{months:[{mes, ingresos, egresos, ahorros}]}` (máx. 36) |
 | POST | `create` | token + campos del movimiento | `{id, duplicated}` |
 | POST | `update` | token, id + campos del movimiento (sin moneda) | `{id, updated}` (solo reescribe fecha..categoria; 404 si no existe o está anulado) |
-| POST | `void` | token, id | `{id, voided}` (borrado lógico, idempotente) |
+| POST | `void` | token, id | `{id, voided}` (borrado lógico, idempotente; 400 si el id es inválido) |
 
 Códigos: 400 validación, 401 token, 404 no encontrado, 503 lock ocupado, 500 otros. `setup()` crea la hoja, formatos y genera el token (`API_TOKEN` en Script Properties; se muestra en el registro).
 
@@ -92,6 +92,7 @@ Para otra persona: fork o plantilla, con su propia hoja, script y token.
 
 - **v1.0** (tag `v1.0`): crear/listar movimientos, resumen, PDF, cola offline. Verificada por el usuario contra su hoja real y GitHub Pages funcionando.
 - **v1.1** (tag `v1.1`): editar (✎ → diálogo) y eliminar (borrado lógico) movimientos; acción `update` en el backend; mock y pruebas en `dev/`. Probada contra el mock; pendiente de verificar en la hoja real tras desplegar el script.
+- **v1.1.1** (tag `v1.1.1`): correcciones tras la revisión de código (ver `CHANGELOG.md`). Requiere publicar el script otra vez (Nueva versión) para que `void` valide el id; `ping` debe decir `1.1.1`.
 - Versiones: ver `CHANGELOG.md`. Cada versión lleva un tag git; `VERSION` en `Code.gs` debe coincidir (se ve en `ping`).
 
 ## Pendientes / ideas
