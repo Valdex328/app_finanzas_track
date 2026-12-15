@@ -32,7 +32,10 @@ http.createServer((req, res) => {
     return req.on('end', () => reply(backend.postRaw(raw)));
   }
   if (url.pathname === '/__rows') return send(res, 200, JSON.stringify(backend.snapshot()), { 'Content-Type': 'application/json' });
-  const file = path.join(root, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname));
-  if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return send(res, 404, 'No encontrado');
+  // Solo se sirven los archivos del frontend (nunca .git, .claude, dev/ ni nada fuera de la raíz).
+  const rel = path.normalize(url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname).replace(/^[/\\]+/, ''));
+  const file = path.join(root, rel);
+  const allowed = rel === 'index.html' || rel === 'config.js' || rel.startsWith('css' + path.sep) || rel.startsWith('js' + path.sep);
+  if (!allowed || !file.startsWith(root + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return send(res, 404, 'No encontrado');
   send(res, 200, fs.readFileSync(file), { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' });
-}).listen(port, () => console.log('Mock en http://localhost:' + port + '  (API: /exec, token: ' + backend.token + ')'));
+}).listen(port, '127.0.0.1', () => console.log('Mock en http://localhost:' + port + '  (API: /exec, token: ' + backend.token + ')'));

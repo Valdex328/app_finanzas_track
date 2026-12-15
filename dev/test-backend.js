@@ -64,19 +64,19 @@ console.log('update y void (versión actual)');
 const ID = 'aaaaaaaa-0002-4000-8000-000000000002';
 const rowIdx = (b, id) => b.data.findIndex((r, i) => i > 0 && String(r[0]) === id);
 
-test('ping informa 1.1.0', () => assert.strictEqual(createBackend(current, seed).get({ action: 'ping' }).data.version, '1.1.0'));
+test('ping informa 1.1.1', () => assert.strictEqual(createBackend(current, seed).get({ action: 'ping' }).data.version, '1.1.1'));
 
 test('update cambia solo columnas 2-7 de esa fila', () => {
   const b = createBackend(current, seed);
   const before = b.snapshot(), i = rowIdx(b, 'aaaaaaaa-0008-4000-8000-000000000008');
-  const r = b.post({ action: 'update', id: 'aaaaaaaa-0008-4000-8000-000000000008', fecha: '2026-12-09', tipo: 'egreso', titulo: ' Cine y palomitas ', monto: 52000.5, metodo_pago: 'debito', categoria: 'Ocio' });
+  const r = b.post({ action: 'update', id: 'aaaaaaaa-0008-4000-8000-000000000008', fecha: '2026-12-09', tipo: 'egreso', titulo: ' Cine y palomitas ', monto: 52000.5, metodo_pago: 'debito', categoria: 'Transporte' });
   assert.deepStrictEqual(r, { ok: true, data: { id: 'aaaaaaaa-0008-4000-8000-000000000008', updated: true } });
   const after = b.snapshot();
   after.forEach((row, ri) => row.forEach((v, ci) => {
-    const changed = ri === i && ci >= 1 && ci <= 5;
+    const changed = ri === i && ci >= 1 && ci <= 6; // columnas 2-7 de la hoja = índices 1..6
     if (!changed) assert.strictEqual(v, before[ri][ci], 'celda (' + ri + ',' + ci + ') cambió');
   }));
-  assert.deepStrictEqual(after[i].slice(1, 7), ['2026-12-09', 'egreso', 'Cine y palomitas', 52000.5, 'debito', 'Ocio']);
+  assert.deepStrictEqual(after[i].slice(1, 7), ['2026-12-09', 'egreso', 'Cine y palomitas', 52000.5, 'debito', 'Transporte']);
   assert.strictEqual(after[i][8], before[i][8], 'creado_en intacto');
   assert.strictEqual(after[i][7], 'COP'); assert.strictEqual(after[i][9], false);
 });
@@ -150,6 +150,25 @@ test('void solo marca anulado en esa fila; no borra filas', () => {
   after.forEach((row, ri) => row.forEach((v, ci) => { if (!(ri === i && ci === 9)) assert.strictEqual(v, before[ri][ci]); }));
   assert.strictEqual(after[i][9], true);
   assert.ok(!b.get({ action: 'list', month: '2026-11' }).data.rows.some((r) => r.id === ID));
+});
+
+test('create guarda un título que empieza por "=" como texto', () => {
+  const b = createBackend(current, seed);
+  const id = 'cccccccc-0001-4000-8000-000000000001';
+  assert.strictEqual(b.post({ action: 'create', id, fecha: '2026-12-12', tipo: 'ingreso', titulo: '=HYPERLINK("x")', monto: 1, metodo_pago: 'debito' }).ok, true);
+  const i = rowIdx(b, id);
+  assert.strictEqual(b.data[i][3], '=HYPERLINK("x")'); assert.strictEqual(b.formats[i][3], '@');
+});
+
+test('void con id vacío o mal formado → 400 y no toca filas (ni las que no tienen id)', () => {
+  const sinId = ['', '2026-12-01', 'egreso', 'Fila sin id', 5, 'debito', 'Ocio', 'COP', '2026-12-01T10:00:00-05:00', false];
+  const b = createBackend(current, seed.concat([sinId])), before = b.snapshot();
+  ['', 'x', 'id con espacios!!'].forEach((id) => {
+    const r = b.post({ action: 'void', id });
+    assert.strictEqual(r.ok, false); assert.strictEqual(r.code, 400);
+  });
+  assert.strictEqual(b.post({ action: 'void' }).code, 400);
+  assert.deepStrictEqual(b.snapshot(), before);
 });
 
 test('void es idempotente y luego update → 404', () => {
