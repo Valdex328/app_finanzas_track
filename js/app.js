@@ -2,7 +2,8 @@
   'use strict';
   var C = window.APP_CONFIG, F = FP.format, A = FP.api, S = FP.summary;
   function $(id) { return document.getElementById(id); }
-  var state = { month: F.currentMonth(), rows: [] };
+  var state = { month: F.currentMonth(), rows: [], status: A.configured() ? 'loading' : 'ready' }; // status: loading | ready | error
+  var EMPTY_TEXT = { loading: 'Cargando…', error: 'No se pudo cargar este mes.', ready: 'Sin movimientos este mes.' };
   var reqId = 0, toastTimer;
 
   function toast(msg, isErr) {
@@ -50,6 +51,7 @@
       }
       ul.appendChild(li);
     });
+    $('empty').textContent = EMPTY_TEXT[state.status] || EMPTY_TEXT.ready;
     $('empty').hidden = rows.length > 0;
   }
 
@@ -61,7 +63,7 @@
 
   /* ---------- Carga ---------- */
   async function load() {
-    if (!A.configured()) { state.rows = []; render(); return; }
+    if (!A.configured()) { state.rows = []; state.status = 'ready'; render(); return; }
     var id = ++reqId;
     try {
       var d = await A.list(state.month);
@@ -70,8 +72,13 @@
       var pend = A.queue().filter(function (q) { return q.fecha.slice(0, 7) === state.month && !ids[q.id]; })
         .map(function (q) { return Object.assign({}, q, { _pending: true }); });
       state.rows = d.rows.concat(pend);
+      state.status = 'ready';
       render();
-    } catch (e) { if (id === reqId) toast(e.message, true); }
+    } catch (e) {
+      if (id !== reqId) return;
+      if (!state.rows.length) { state.status = 'error'; render(); }
+      toast(e.message, true);
+    }
   }
 
   async function flush() {
@@ -81,6 +88,13 @@
     if (r.sent) toast(r.sent + ' movimiento(s) enviado(s)');
     if (r.dropped) toast(r.dropped + ' movimiento(s) pendiente(s) fueron rechazados por el servidor', true);
     if (r.sent || r.dropped) await load();
+  }
+
+  // Cambia de mes vaciando la lista: así nunca se ven (ni se editan) filas del mes anterior bajo la etiqueta del nuevo.
+  function goMonth(n) {
+    state.month = F.addMonths(state.month, n);
+    state.rows = []; state.status = 'loading';
+    load(); render();
   }
 
   /* ---------- Formulario ---------- */
@@ -101,6 +115,7 @@
     if (!fecha) return fail('Elige una fecha.', f.fecha);
     var year = Number(fecha.slice(0, 4)), thisYear = Number(F.today().slice(0, 4));
     if (year < 2000 || year > thisYear + 1) return fail('La fecha parece incorrecta.', f.fecha);
+    if (!$(f.metodo).value) return fail('Elige un método de pago.', f.metodo);
     var cat = $(f.cat).value;
     if (tipo === 'egreso' && !cat) return fail('Elige una categoría.', f.cat);
     return {
@@ -115,8 +130,9 @@
     return m && Object.assign({ id: F.uuid() }, m);
   }
 
-  function fillCategories(select, extra) {
+  function fillCategories(select, extra, blank) {
     select.textContent = '';
+    if (blank) { var o0 = el('option', '', 'Elige…'); o0.value = ''; select.appendChild(o0); } // sin categoría: que el usuario elija, no asignar la primera
     var list = C.EXPENSE_CATEGORIES.slice();
     if (extra && list.indexOf(extra) < 0) list.push(extra); // categoría que ya no está en config.js: no la perdemos al editar
     list.forEach(function (c) { var o = el('option', '', c); o.value = c; select.appendChild(o); });
@@ -149,7 +165,8 @@
   function clearForm() { $('titulo').value = ''; $('monto').value = ''; $('titulo').focus(); }
 
   /* ---------- Editar / eliminar ---------- */
-  var edit = { id: null, busy: false, confirming: false };
+  var edit = { id: null, busy: false, confirming: false, armedAt: 0 };
+  var CONFIRM_DELAY_MS = 700; // un doble clic en Eliminar no debe confirmar sin que se lea el aviso
 
   function setEditMsg(t) { $('eMsg').textContent = t || ''; }
   function resetDelete() {
@@ -169,10 +186,11 @@
     var found = false;
     document.querySelectorAll('input[name=etipo]').forEach(function (x) { x.checked = x.value === r.tipo; found = found || x.checked; });
     if (!found) document.querySelector('input[name=etipo][value=egreso]').checked = true;
-    fillCategories($('eCategoria'), r.categoria);
-    if (r.categoria) $('eCategoria').value = r.categoria;
+    fillCategories($('eCategoria'), r.categoria, !r.categoria);
+    $('eCategoria').value = r.categoria || '';
     $('eTitulo').value = r.titulo;
-    $('eMonto').value = String(Math.round(r.monto * 100) / 100); // máx. 2 decimales: sin ambigüedad con separadores de miles
+    // La app maneja montos de hasta 2 decimales (al crear también se redondea); así "100.123" no se confunde con miles.
+    $('eMonto').value = String(Math.round(r.monto * 100) / 100);
     $('eFecha').value = r.fecha;
     $('eMetodo').value = r.metodo_pago;
     toggleEditCat();
@@ -184,7 +202,8 @@
     if (err.code === 404) { // ya no existe (p. ej. se eliminó desde otro dispositivo)
       closeEdit(); toast('Este movimiento ya no existe; se actualizó la lista.', true); load(); return;
     }
-    setEditMsg(A.isNetwork(err) ? 'Sin conexión: no se pudo completar. Intenta de nuevo.' : err.message);
+    var msg = A.isNetwork(err) ? 'Sin conexión: no se pudo completar. Intenta de nuevo.' : err.message;
+    if ($('dlgEdit').open) setEditMsg(msg); else toast(msg, true); // el diálogo pudo cerrarse (Esc) mientras se enviaba
   }
 
   async function onEditSubmit(e) {
@@ -197,6 +216,7 @@
     setEditBusy(true);
     try {
       await A.update(m);
+      reqId++; // descarta cargas en vuelo con datos anteriores a esta edición
       var inView = m.fecha.slice(0, 7) === state.month;
       var cur = state.rows.filter(function (x) { return x.id === m.id; })[0];
       if (inView && cur) Object.assign(cur, m);
@@ -211,14 +231,16 @@
   async function onEditDelete() {
     if (edit.busy || !edit.id) return;
     if (!edit.confirming) { // primer clic: pedir confirmación
-      edit.confirming = true;
+      edit.confirming = true; edit.armedAt = Date.now();
       var b = $('eDelete'); b.textContent = '¿Seguro? Confirmar'; b.classList.add('confirm');
       return;
     }
+    if (Date.now() - edit.armedAt < CONFIRM_DELAY_MS) return;
     var id = edit.id;
     setEditBusy(true);
     try {
       await A.remove(id);
+      reqId++; // descarta cargas en vuelo que traerían la fila ya eliminada
       state.rows = state.rows.filter(function (x) { return x.id !== id; });
       closeEdit(); render(); toast('Movimiento eliminado');
     } catch (err) { editFailed(err); resetDelete(); }
@@ -273,8 +295,8 @@
     $('eCancel').onclick = closeEdit;
     $('dlgEdit').addEventListener('cancel', function (e) { if (edit.busy) e.preventDefault(); });
     $('dlgEdit').addEventListener('close', resetDelete);
-    $('prev').onclick = function () { state.month = F.addMonths(state.month, -1); load(); render(); };
-    $('next').onclick = function () { state.month = F.addMonths(state.month, 1); load(); render(); };
+    $('prev').onclick = function () { goMonth(-1); };
+    $('next').onclick = function () { goMonth(1); };
     $('btnSettings').onclick = openSettings;
     $('cfgTest').onclick = testConnection;
     $('cfgSave').onclick = saveSettings;

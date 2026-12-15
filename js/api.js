@@ -51,7 +51,7 @@
     } finally { clearTimeout(timer); }
   }
 
-  // Reintenta solo errores de red (las lecturas y create con id son idempotentes)
+  // Reintenta solo errores de red (lecturas, create con id, update y void son idempotentes)
   async function retry(fn) {
     for (var i = 0; ; i++) {
       try { return await fn(); }
