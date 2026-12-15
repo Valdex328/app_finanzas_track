@@ -4,7 +4,7 @@
  * Ejecutar setup() una vez, leer el TOKEN en el registro y desplegar como Web App.
  */
 
-var VERSION = '1.0.0';
+var VERSION = '1.1.0';
 var SHEET_NAME = 'Movimientos';
 var HEADERS = ['id', 'fecha', 'tipo', 'titulo', 'monto', 'metodo_pago', 'categoria', 'moneda', 'creado_en', 'anulado'];
 var FORMATS = ['@', '@', '@', '@', '#,##0.##', '@', '@', '@', '@', 'General'];
@@ -52,6 +52,7 @@ function handle_(p, method) {
       if (a === 'range') return ok_({ months: range_(p.from, p.to) });
     } else {
       if (a === 'create') return create_(p);
+      if (a === 'update') return update_(p);
       if (a === 'void') return void_(p);
     }
     return out_({ ok: false, code: 400, error: 'Acción desconocida' });
@@ -149,9 +150,8 @@ function validDate_(s) {
   return !isNaN(d) && d.toISOString().slice(0, 10) === s;
 }
 
-function create_(p) {
-  var id = String(p.id || '');
-  if (!/^[A-Za-z0-9-]{8,64}$/.test(id)) fail_(400, 'id inválido');
+// Valida y normaliza los campos editables de un movimiento (comunes a create y update).
+function validate_(p) {
   var fecha = String(p.fecha || '');
   if (!validDate_(fecha)) fail_(400, 'Fecha inválida');
   if (TIPOS.indexOf(p.tipo) < 0) fail_(400, 'Tipo inválido');
@@ -162,6 +162,18 @@ function create_(p) {
   if (!isFinite(monto) || monto <= 0 || monto > 1e12) fail_(400, 'Monto inválido');
   var categoria = p.tipo === 'egreso' ? String(p.categoria || '').trim() : '';
   if (p.tipo === 'egreso' && (!categoria || categoria.length > 60)) fail_(400, 'Categoría obligatoria (máx. 60 caracteres)');
+  return { fecha: fecha, tipo: p.tipo, titulo: titulo, monto: monto, metodo_pago: p.metodo_pago, categoria: categoria };
+}
+
+function checkId_(p) {
+  var id = String(p.id || '');
+  if (!/^[A-Za-z0-9-]{8,64}$/.test(id)) fail_(400, 'id inválido');
+  return id;
+}
+
+function create_(p) {
+  var id = checkId_(p);
+  var v = validate_(p);
   var moneda = String(p.moneda || 'COP').slice(0, 8);
 
   return withLock_(function () {
@@ -176,8 +188,31 @@ function create_(p) {
     var creado = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd'T'HH:mm:ssXXX");
     var rng = sh.getRange(last + 1, 1, 1, HEADERS.length);
     rng.setNumberFormats([FORMATS]);  // texto: evita que "=..." se interprete como fórmula
-    rng.setValues([[id, fecha, p.tipo, titulo, monto, p.metodo_pago, categoria, moneda, creado, false]]);
+    rng.setValues([[id, v.fecha, v.tipo, v.titulo, v.monto, v.metodo_pago, v.categoria, moneda, creado, false]]);
     return ok_({ id: id, duplicated: false });
+  });
+}
+
+// Edita un movimiento existente. Solo escribe fecha..categoria (columnas 2-7) de la fila con ese id;
+// no toca id, moneda, creado_en, anulado ni ninguna otra fila.
+function update_(p) {
+  var id = checkId_(p);
+  var v = validate_(p);
+  return withLock_(function () {
+    var sh = sheet_();
+    var last = sh.getLastRow();
+    if (last < 2) fail_(404, 'No encontrado');
+    var vals = sh.getRange(2, 1, last - 1, HEADERS.length).getValues();
+    for (var i = 0; i < vals.length; i++) {
+      if (String(vals[i][0]) !== id) continue;
+      var voided = vals[i][9] === true || String(vals[i][9]).toUpperCase() === 'TRUE';
+      if (voided) fail_(404, 'No encontrado');
+      var rng = sh.getRange(i + 2, 2, 1, 6);
+      rng.setNumberFormats([FORMATS.slice(1, 7)]);  // texto: evita fórmulas
+      rng.setValues([[v.fecha, v.tipo, v.titulo, v.monto, v.metodo_pago, v.categoria]]);
+      return ok_({ id: id, updated: true });
+    }
+    fail_(404, 'No encontrado');
   });
 }
 
